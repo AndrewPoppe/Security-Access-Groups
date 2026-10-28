@@ -1,7 +1,7 @@
 {
     "devDependencies": {
         "mouse-helper": "^1.0.7",
-        "playwright": "^1.37.0",
-        "sharp": ">=0.32.6"
+        "playwright": "^1.58.2",
+        "sharp": "^0.35.5"
     }
 }
