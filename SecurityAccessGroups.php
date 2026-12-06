@@ -9,6 +9,7 @@ require_once 'classes/Alerts.php';
 require_once 'classes/APIHandler.php';
 require_once 'classes/CsvSAGImport.php';
 require_once 'classes/CsvUserImport.php';
+require_once 'classes/LogDataValues.php';
 require_once 'classes/RightsChecker.php';
 require_once 'classes/RightsUtilities.php';
 require_once 'classes/Role.php';

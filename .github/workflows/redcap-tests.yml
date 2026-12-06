@@ -83,7 +83,12 @@ jobs:
         working-directory: ./redcap-docker/testing_container
         run: |
           docker compose pull
-          docker compose up -d --wait
+          # If a container doesn't become healthy, show why before failing
+          docker compose up -d --wait || {
+            docker compose ps -a
+            docker compose logs --no-color --tail=200
+            exit 1
+          }
 
       - uses: actions/checkout@v5
         with:

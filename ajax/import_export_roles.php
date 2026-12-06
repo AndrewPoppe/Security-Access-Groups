@@ -199,25 +199,29 @@ if ( isset($_POST['csv_content']) && $_POST['csv_content'] != '' ) {
                             $event          = 'INSERT';
                             $currentRights  = [];
                             $origDataValues = "role = '" . $roleLabel . "'";
-                            $sql            = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk IS NULL AND event = 'INSERT' AND data_values = ? AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
-                            $params         = [ $pid, $redcapUser, $origDataValues ];
+                            // REDCap 17.5.10+ logs the new role's ID as the pk and appends a rights snapshot to the details
+                            $sql            = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND (pk IS NULL OR pk = ?) AND event = 'INSERT' AND (data_values = ? OR data_values LIKE ?) AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                            $params         = [ $pid, $redcapUser, $pk, $origDataValues, LogDataValues::escapeLike($origDataValues) . ",\nrights = %" ];
                         } else {
                             $description   = 'Edit role';
                             $event         = 'UPDATE';
                             $currentRights = $allCurrentRights[$roleId];
-                            $sql           = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_roles' AND pk = ? AND event = 'UPDATE' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                            $sql           = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_roles' AND pk = ? AND event = 'UPDATE' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
                             $params        = [ $pid, $redcapUser, $pk ];
                         }
 
                         $updatedRights = $role->getRoleRightsRaw() ?? [];
                         $changes       = json_encode(array_diff_assoc($updatedRights, $currentRights), JSON_PRETTY_PRINT);
                         $changes       = $changes === '[]' ? 'None' : $changes;
-                        $dataValues    = "role = '$roleLabel'\nchanges = $changes\n\n";
+                        $dataValues    = "role = '$roleLabel'\nchanges = $changes";
 
                         $result     = $module->framework->query($sql, $params);
-                        $logEventId = intval($result->fetch_assoc()["log_event_id"]);
+                        $logRow     = $result->fetch_assoc();
+                        $logEventId = intval($logRow['log_event_id'] ?? 0);
 
                         if ( $logEventId != 0 ) {
+                            // Keep REDCap's rights snapshot (17.5.10+) when replacing the details
+                            $dataValues = LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']);
                             $module->framework->query("UPDATE $logTable SET data_values = ?, pk = ? WHERE log_event_id = ?", [ $dataValues, $pk, $logEventId ]);
                         } else {
                             \Logging::logEvent(
