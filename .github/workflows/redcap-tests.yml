@@ -18,7 +18,8 @@ jobs:
   test:
     name: ${{ inputs.lane }}
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.58 can't install browser deps on ubuntu-latest (26.04)
+    runs-on: ubuntu-24.04
     env:
       UPSTREAM: vanderbilt-redcap/REDCap
       DATA: redcap-docker/testing_container/data
@@ -106,14 +107,17 @@ jobs:
           mv ./module_src "$DATA/redcap/modules/$MODULE_DIR"
 
       - name: Run Playwright tests
+        id: tests
         working-directory: redcap-docker/testing_container/data/redcap/modules/${{ inputs.module_dir }}/tests/playwright
         run: |
           sed -i 's|redcapVersion:.*|redcapVersion: "redcap_v${{ steps.rc.outputs.version }}",|' fixtures/config.js
           sed -i 's|redcapUrl:.*|redcapUrl: "http://localhost",|' fixtures/config.js
           npx playwright test
 
+      # Only when the tests themselves failed: if an earlier step failed, the module was never
+      # moved and the report path sits in a directory the runner can't read
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() && steps.tests.outcome == 'failure'
         with:
           name: playwright-report-${{ inputs.lane }}
           path: redcap-docker/testing_container/data/redcap/modules/${{ inputs.module_dir }}/tests/playwright/playwright-report/
