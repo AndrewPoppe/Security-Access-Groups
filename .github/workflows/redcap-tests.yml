@@ -91,7 +91,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          # Pinned: on lts/* (Node 26) the Playwright 1.58 browser install hangs after downloading
+          node-version: 24
 
       - name: Install dependencies
         working-directory: ./module_src/tests/playwright
