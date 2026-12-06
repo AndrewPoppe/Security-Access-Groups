@@ -487,6 +487,15 @@ $js = str_replace('{{USER_EXPIRATION_USER_RIGHTS_HOLDERS_EMAIL_SUBJECT_TEMPLATE}
 $js = str_replace('__MODULE__', $module->framework->getJavascriptModuleObjectName(), $js);
 echo '<script type="text/javascript">' . $js . '</script>';
 
+// REDCap 17.5.7+ requires a signed capability to upload images in the rich text editors
+if ( method_exists('\RichTextUploadManifest', 'issueForModule') ) {
+    $imageUploadManifest = \RichTextUploadManifest::issueForModule($module, 'project_status');
+    if ( $imageUploadManifest !== '' ) {
+        echo '<script type="text/javascript">window.redcap_rich_text_image_upload_manifest = ' .
+            json_encode($imageUploadManifest, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+    }
+}
+
 $Alerts = new Alerts($module);
 $Alerts->getUserEmailModal();
 $Alerts->getUserRightsHoldersEmailModal();

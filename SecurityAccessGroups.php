@@ -199,6 +199,19 @@ class SecurityAccessGroups extends AbstractExternalModule
     }
 
     /**
+     * REDCap Hook (17.5.7+): Authorize rich text image uploads from the email editors on the project status page
+     * Called when the upload capability is issued and again when the upload is received
+     * @param string $purpose
+     * @param int $projectId
+     * @param string $userId
+     * @return bool
+     */
+    public function redcap_rich_text_upload_authorize($purpose, $projectId, $userId) : bool
+    {
+        return $purpose === 'project_status' && $this->framework->isSuperUser();
+    }
+
+    /**
      * REDCap Hook: Handle AJAX requests from the JS module object
      * @param mixed $action
      * @param mixed $payload

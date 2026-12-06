@@ -19,12 +19,19 @@ class APIHandler
         $this->module = $module;
         $this->post   = $post;
         $this->token  = $this->module->framework->sanitizeAPIToken($this->post['token']);
-        $this->data   = json_decode($this->post['data'] ?? '{}', true);
         $this->action = htmlspecialchars($this->post['content']);
     }
 
     public function handleRequest()
     {
+        $this->data = $this->decodeData();
+        if ( !is_array($this->data) ) {
+            $this->module->log('Error Processing API Import', [ 'error' => 'The imported data could not be decoded' ]);
+            $this->blockUncheckedImport();
+            $this->requestHandled = true;
+            return;
+        }
+
         switch ($this->post['content']) {
             case 'userRoleMapping':
                 $this->module->log('Processing API Role Mapping Import');
@@ -43,6 +50,96 @@ class APIHandler
         }
 
         $this->requestHandled = true;
+    }
+
+    /**
+     * Decode the imported data the same way the REDCap API does for the requested format,
+     * so that XML and CSV imports are checked as well as JSON
+     * @return array|null null if the data could not be decoded
+     */
+    private function decodeData() : ?array
+    {
+        $data = removeBOM($this->post['data'] ?? '');
+        // REDCap defaults to XML (CSV when an authkey is used) and treats unknown formats as XML
+        $format = $this->post['format'] ?? (isset($this->post['authkey']) ? 'csv' : 'xml');
+        switch ( $format ) {
+            case 'json':
+                $decoded = json_decode($data, true);
+                break;
+            case 'csv':
+                $data    = str_replace([ '&#10;', '&#13;', '&#13;&#10;' ], [ "\n", "\r", "\r\n" ], $data);
+                $decoded = [];
+                foreach ( csvToArray($data) as $item ) {
+                    $decoded[] = $this->expandCsvFormRights($item);
+                }
+                break;
+            case 'odm':
+                // REDCap does not import users or roles as ODM
+                $decoded = null;
+                break;
+            default:
+                $decoded = $this->decodeXml($data);
+                break;
+        }
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    private function decodeXml(string $data) : ?array
+    {
+        $rootElements = [ 'user' => 'users', 'userRole' => 'userRoles', 'userRoleMapping' => 'items' ];
+        $rootElement  = $rootElements[$this->action] ?? '';
+        $xml          = \Records::xmlDecode(html_entity_decode($data, ENT_QUOTES));
+        $items        = $xml[$rootElement]['item'] ?? null;
+        if ( !is_array($items) ) {
+            return null;
+        }
+        $items = isset($items[0]) ? $items : [ $items ];
+        return $this->removeEmptyXmlElements($items);
+    }
+
+    /**
+     * Empty XML elements decode as empty arrays, which REDCap never treats as granting a right
+     * @param array $values
+     * @return array
+     */
+    private function removeEmptyXmlElements(array $values) : array
+    {
+        foreach ( $values as $key => $value ) {
+            if ( $value === [] ) {
+                unset($values[$key]);
+            } elseif ( is_array($value) ) {
+                $values[$key] = $this->removeEmptyXmlElements($value);
+            }
+        }
+        return $values;
+    }
+
+    /**
+     * CSV imports list form-level rights as "form:right" pairs
+     * @param array $item
+     * @return array
+     */
+    private function expandCsvFormRights(array $item) : array
+    {
+        foreach ( [ 'forms', 'forms_export' ] as $key ) {
+            if ( isset($item[$key]) && $item[$key] != '' ) {
+                $forms = [];
+                foreach ( explode(',', $item[$key]) as $thisPair ) {
+                    list( $thisForm, $thisRight ) = explode(':', $thisPair, 2);
+                    $forms[$thisForm]             = $thisRight;
+                }
+                $item[$key] = $forms;
+            }
+        }
+        return $item;
+    }
+
+    /**
+     * If the rights in an import could not be checked, block it rather than let it through unchecked
+     */
+    private function blockUncheckedImport() : void
+    {
+        $this->badRights = [ 'error' => 'Security Access Groups could not check the user rights in this import, so it was not processed.' ];
     }
 
     public function shouldProcess()
@@ -124,6 +221,7 @@ class APIHandler
             $this->originalRights = $this->data;
         } catch ( \Throwable $e ) {
             $this->module->log('Error Processing API User Role Mapping Import', [ 'error' => $e->getMessage() ]);
+            $this->blockUncheckedImport();
         }
     }
 
@@ -181,10 +279,16 @@ class APIHandler
     private function checkUserRoles()
     {
         try {
-            $badRights = [];
+            $badRights            = [];
+            $this->originalRights = \UserRights::getRoles($this->projectId);
             foreach ( $this->data as $thisRole ) {
-                $roleLabel   = $thisRole['role_label'];
-                $role        = new Role($this->module, null, $thisRole['unique_role_name']);
+                $roleLabel      = $thisRole['role_label'];
+                $uniqueRoleName = trim($thisRole['unique_role_name'] ?? '');
+                // A new role has no users in it yet, so there is nothing to check
+                if ( $uniqueRoleName === '' ) {
+                    continue;
+                }
+                $role        = new Role($this->module, null, $uniqueRoleName);
                 $usersInRole = $role->getUsersInRole($this->projectId);
                 $thisRole    = $this->handleFormsViewing($thisRole);
                 $thisRole    = $this->handleFormsExport($thisRole);
@@ -194,12 +298,11 @@ class APIHandler
                 if ( !empty($theseBadRights) ) {
                     $badRights[$roleLabel] = $theseBadRights;
                 }
-
-                $this->originalRights = \UserRights::getRoles($this->projectId);
             }
             $this->badRights = $badRights;
         } catch ( \Throwable $e ) {
             $this->module->log('Error Processing API User Role Import', [ 'error' => $e->getMessage() ]);
+            $this->blockUncheckedImport();
         }
     }
 
@@ -235,9 +338,7 @@ class APIHandler
 
                 $expirationDateInFuture = strtotime($requestedExpiration) >= strtotime('today');
                 $requestedUnexpired     = empty($requestedExpiration) || $expirationDateInFuture;
-                if ( $userExpired && !$requestedUnexpired ) {
-                    $ignore = true;
-                }
+                $ignore                 = $userExpired && !$requestedUnexpired;
 
                 if ( !empty($theseBadRights) && !$ignore ) {
                     $badRights[$username] = $theseBadRights;
@@ -252,6 +353,7 @@ class APIHandler
             $this->badRights = $badRights;
         } catch ( \Throwable $e ) {
             $this->module->log('Error Processing API User Import', [ 'error' => $e->getMessage() ]);
+            $this->blockUncheckedImport();
         }
     }
 

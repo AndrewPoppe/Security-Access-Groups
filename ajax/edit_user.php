@@ -9,6 +9,13 @@ if ( $_SERVER['REQUEST_METHOD'] !== 'POST' ) {
     exit;
 }
 
+$user       = $module->framework->getUser();
+$userRights = $user->getRights();
+if ( $module->framework->isSuperUser() === false && (int) $userRights['user_rights'] !== 1 ) {
+    http_response_code(401);
+    exit;
+}
+
 $data = filter_input_array(INPUT_POST, FILTER_SANITIZE_SPECIAL_CHARS);
 
 $submitAction = $data['submit-action']; // add_user, edit_user, delete_user, add_role, edit_role, delete_role, copy_role

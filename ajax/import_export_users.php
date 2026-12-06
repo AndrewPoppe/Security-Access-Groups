@@ -4,6 +4,13 @@ namespace YaleREDCap\SecurityAccessGroups;
 
 /** @var SecurityAccessGroups $module */
 
+$user       = $module->framework->getUser();
+$userRights = $user->getRights();
+if ( $module->framework->isSuperUser() === false && (int) $userRights['user_rights'] !== 1 ) {
+    http_response_code(401);
+    exit;
+}
+
 $scriptPath = $module->getSafePath('UserRights/import_export_users.php', APP_PATH_DOCROOT);
 
 if ( $_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['csv_content']) ) {
