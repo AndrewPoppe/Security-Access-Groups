@@ -587,8 +587,12 @@ export class Module {
         await this.page.locator('form#importUserRoleForm input[type="file"]').setInputFiles(csv);
         await this.page.locator('div.ui-dialog', { has: this.page.locator('div#importUserRoleDialog') }).waitFor({ state: "visible" });
         await this.page.locator('div.ui-dialog', { has: this.page.locator('div#importUserRoleDialog') }).locator('button', { hasText: 'Upload' }).click();
+        await this.page.waitForLoadState();
+        await this.page.waitForTimeout(1000);
         await this.page.locator('div.ui-dialog', { has: this.page.locator('div#importUserRoleDialog2') }).waitFor({ state: "visible" });
         await this.page.locator('div.ui-dialog', { has: this.page.locator('div#importUserRoleDialog2') }).locator('button', { hasText: 'Upload' }).click();
+        await this.page.waitForLoadState();
+        await this.page.waitForTimeout(1000);
     }
 
     async visitApiPage(pid) {

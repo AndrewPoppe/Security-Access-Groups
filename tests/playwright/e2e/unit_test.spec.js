@@ -7,16 +7,18 @@ const { transform } = require('stream-transform/sync');
 const { test, expect } = require('../fixtures/initModule');
 const { config } = require('../fixtures/config');
 
-// REDCap 17.6 reworded the user rights success messages, so match both the old and new wording
+// REDCap 17.6 reworded the user rights success messages, so match both the old and new wording.
+// Older messages can contain line breaks and tabs between words, so allow any whitespace between them
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const flexibleWhitespace = (pattern) => new RegExp(pattern.trim().split(/ +/).join('\\s+'), 'i');
 const userEditedMessage = (username) => {
     const user = escapeRegExp(username);
-    return new RegExp(`User "${user}" was successfully edited|The project rights for user "${user}" were successfully updated`, 'i');
+    return flexibleWhitespace(`User "${user}" was successfully edited|The project rights for user "${user}" were successfully updated`);
 };
 const userAssignedToRoleMessage = (username, roleName) => {
     const user = escapeRegExp(username);
     const role = escapeRegExp(roleName);
-    return new RegExp(`User "${user}" (has been|was) successfully assigned to the (user )?role "${role}"`, 'i');
+    return flexibleWhitespace(`User "${user}" (has been|was) successfully assigned to the (user )?role "${role}"`);
 };
 
 // Annotate entire file as serial.
