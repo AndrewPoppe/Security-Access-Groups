@@ -53,7 +53,8 @@ test.describe('Setup', () => {
             for (let language of config.system_em_framework_config.languages) {
                 await expect(await select.locator('option', { hasText: language }).count()).toEqual(1);
             }
-            await modulePage.page.locator('select[name="reserved-language-system"]').click();
+            // The select is hidden behind a Select2 dropdown, so open that instead
+            await modulePage.page.locator('select[name="reserved-language-system"] + .select2-container').click();
             await modulePage.page.screenshot({ path: `${outDir}/FRS-VL-SAGEM-001-19-built-in_module_options.png`, fullPage: false });
             const settingTable = modulePage.page.locator('div#external-modules-configure-modal table');
             for (let defaultSetting of config.system_em_framework_config.default_options) {
