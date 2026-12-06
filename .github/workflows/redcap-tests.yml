@@ -1,0 +1,127 @@
+name: REDCap tests (reusable)
+on:
+  workflow_call:
+    inputs:
+      lane:
+        description: "Which REDCap to test against: dev, standard, or lts"
+        required: true
+        type: string
+      module_dir:
+        description: "Folder name for the module inside redcap/modules (e.g. my_module_v99)"
+        required: true
+        type: string
+    secrets:
+      ALL_REPOS_TOKEN:
+        required: true
+
+jobs:
+  test:
+    name: ${{ inputs.lane }}
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM: vanderbilt-redcap/REDCap
+      DATA: redcap-docker/testing_container/data
+      LANE: ${{ inputs.lane }}
+      MODULE_DIR: ${{ inputs.module_dir }}
+      GH_TOKEN: ${{ secrets.ALL_REPOS_TOKEN }}
+    steps:
+      - name: Resolve REDCap version
+        id: rc
+        run: |
+          case "$LANE" in
+            dev|standard) LABEL='(Standard)' ;;
+            lts)          LABEL='(LTS)' ;;
+            *) echo "::error::Unknown lane '$LANE' (use dev, standard, or lts)"; exit 1 ;;
+          esac
+          V=$(gh release list --repo "$UPSTREAM" --limit 50 \
+                --exclude-drafts --exclude-pre-releases --json tagName,name \
+              | jq -r --arg l "$LABEL" '[.[] | select(.name | contains($l))][0].tagName // empty')
+          if [ -z "$V" ]; then echo "::error::No release titled with $LABEL found"; exit 1; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [ "$LANE" = dev ]; then
+            echo "Lane **dev**: current $UPSTREAM code on the $V webroot" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Lane **$LANE**: REDCap **$V**" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Get redcap-docker
+        run: |
+          git clone --depth 1 https://github.com/AndrewPoppe/redcap-docker.git
+          mkdir -p "$DATA"
+
+      - name: Download REDCap ${{ steps.rc.outputs.version }}
+        env:
+          V: ${{ steps.rc.outputs.version }}
+        run: |
+          gh release download "$V" --repo "$UPSTREAM" --pattern "redcap${V}.zip" --dir "$DATA"
+          cd "$DATA" && unzip -q "redcap${V}.zip" && rm "redcap${V}.zip"
+          test -d "redcap/redcap_v${V}" || { echo "::error::Unexpected zip layout"; ls -la redcap; exit 1; }
+
+      # Dev lane: keep the release's webroot, swap in current upstream code as its version folder
+      - name: Remove released version folder (dev)
+        if: inputs.lane == 'dev'
+        run: rm -rf "$DATA/redcap/redcap_v${{ steps.rc.outputs.version }}"
+
+      - name: Check out current REDCap code (dev)
+        if: inputs.lane == 'dev'
+        uses: actions/checkout@v5
+        with:
+          repository: vanderbilt-redcap/REDCap
+          token: ${{ secrets.ALL_REPOS_TOKEN }}
+          path: redcap-docker/testing_container/data/redcap/redcap_v${{ steps.rc.outputs.version }}
+          persist-credentials: false
+
+      - name: Record dev commit (dev)
+        if: inputs.lane == 'dev'
+        working-directory: redcap-docker/testing_container/data/redcap/redcap_v${{ steps.rc.outputs.version }}
+        run: |
+          echo "Commit tested: \`$(git rev-parse --short HEAD)\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start Docker REDCap Container
+        working-directory: ./redcap-docker/testing_container
+        run: |
+          docker compose pull
+          docker compose up -d --wait
+
+      - uses: actions/checkout@v5
+        with:
+          path: module_src
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Install dependencies
+        working-directory: ./module_src/tests/playwright
+        run: npm install
+
+      - name: Install Playwright Browsers
+        working-directory: ./module_src/tests/playwright
+        run: npx playwright install --with-deps
+
+      - name: Move module files
+        run: |
+          sudo chmod -R 777 "$DATA/redcap/modules"
+          mv ./module_src "$DATA/redcap/modules/$MODULE_DIR"
+
+      - name: Run Playwright tests
+        working-directory: redcap-docker/testing_container/data/redcap/modules/${{ inputs.module_dir }}/tests/playwright
+        run: |
+          sed -i 's|redcapVersion:.*|redcapVersion: "redcap_v${{ steps.rc.outputs.version }}",|' fixtures/config.js
+          sed -i 's|redcapUrl:.*|redcapUrl: "http://localhost",|' fixtures/config.js
+          npx playwright test
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ inputs.lane }}
+          path: redcap-docker/testing_container/data/redcap/modules/${{ inputs.module_dir }}/tests/playwright/playwright-report/
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: test-results-${{ inputs.lane }}
+          path: redcap-docker/testing_container/data/redcap/modules/${{ inputs.module_dir }}/tests/playwright/test-results/
+          retention-days: 30

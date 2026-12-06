@@ -1,0 +1,15 @@
+name: REDCap Dev
+on:
+  push:
+    branches: main
+  workflow_dispatch:
+  schedule:
+    - cron: '0 9 * * *'
+jobs:
+  test:
+    uses: ./.github/workflows/redcap-tests.yml
+    with:
+      lane: dev
+      module_dir: security_access_groups_v99
+    secrets:
+      ALL_REPOS_TOKEN: ${{ secrets.ALL_REPOS_TOKEN }}
