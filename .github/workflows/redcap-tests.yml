@@ -97,9 +97,12 @@ jobs:
         working-directory: ./module_src/tests/playwright
         run: npm install
 
+      # Only Chromium is enabled in playwright.config.js. The timeout makes a stalled
+      # download fail fast instead of using up the job's 60 minutes
       - name: Install Playwright Browsers
+        timeout-minutes: 10
         working-directory: ./module_src/tests/playwright
-        run: npx playwright install --with-deps
+        run: npx playwright install --with-deps chromium
 
       - name: Move module files
         run: |
