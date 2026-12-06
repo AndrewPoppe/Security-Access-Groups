@@ -133,11 +133,7 @@ export class Module {
         await this.page.locator('input#lock_record_0').check();
         await this.page.locator('input#dataViewingNoAccess').check();
         await this.page.locator('input#dataExportNoAccess').check();
-        await this.page.locator('button#SAG_Save').click();
-
-        await this.page.waitForLoadState();
-        await this.page.waitForTimeout(1000);
-        await this.page.reload();
+        await this.saveSAGAndWaitForReload();
         await this.page.locator('div#sagTableWrapper').waitFor({ state: 'visible' });
         await this.page.locator('table.sagTable tbody td.sag-id-column').first().waitFor({ state: 'visible' });
 
@@ -174,11 +170,7 @@ export class Module {
         await this.page.locator('input#lock_record_2').check();
         await this.page.locator('input#dataViewingViewAndEditSurveysDelete').check();
         await this.page.locator('input#dataExportFullDataset').check();
-        await this.page.locator('button#SAG_Save').click();
-
-        await this.page.waitForLoadState();
-        await this.page.waitForTimeout(1000);
-        await this.page.reload();
+        await this.saveSAGAndWaitForReload();
         await this.page.locator('div#sagTableWrapper').waitFor({ state: 'visible' });
         await this.page.locator('table.sagTable tbody td.sag-id-column').first().waitFor({ state: 'visible' });
 
@@ -194,12 +186,20 @@ export class Module {
         });
     }
 
+    // Saving a SAG shows a toast for 1.5 seconds and then reloads the page. Wait for that reload,
+    // otherwise it can abort whatever navigation the test does next
+    async saveSAGAndWaitForReload() {
+        const reloaded = this.page.waitForEvent('load', { timeout: 30000 });
+        await this.page.locator('button#SAG_Save').click();
+        await reloaded;
+    }
+
     async addRightToSAG(sagId, rightName) {
         await this.visitSAGsPage();
         const sagRow = await this.page.locator('tr', { has: this.page.locator('td.sag-id-column', { hasText: sagId }) });
         await sagRow.locator('a.SagLink').click();
         await this.page.locator(`input[name="${rightName}"]`).check();
-        await this.page.locator('button#SAG_Save').click();
+        await this.saveSAGAndWaitForReload();
     }
 
     async removeRightFromSAG(sagId, rightName) {
@@ -207,7 +207,7 @@ export class Module {
         const sagRow = await this.page.locator('tr', { has: this.page.locator('td.sag-id-column', { hasText: sagId }) });
         await sagRow.locator('a.SagLink').click();
         await this.page.locator(`input[name="${rightName}"]`).uncheck();
-        await this.page.locator('button#SAG_Save').click();
+        await this.saveSAGAndWaitForReload();
     }
 
     async renameSAG(sagId, newName) {
@@ -215,7 +215,7 @@ export class Module {
         const sagRow = await this.page.locator('tr', { has: this.page.locator('td.sag-id-column', { hasText: sagId }) });
         await sagRow.locator('a.SagLink').click();
         await this.page.locator('input[name="sag_name_edit"]').fill(newName);
-        await this.page.locator('button#SAG_Save').click();
+        await this.saveSAGAndWaitForReload();
     }
 
     async getSAGRight(sagId, rightName) {
