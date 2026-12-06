@@ -381,12 +381,13 @@ class APIHandler
                 $description = 'Edit user';
             }
             $logTable   = $this->module->framework->getProject($this->projectId)->getLogTable();
-            $sql        = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page = 'api/index.php' AND object_type = 'redcap_user_rights' AND pk = ? AND event = ? AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+            $sql        = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page = 'api/index.php' AND object_type = 'redcap_user_rights' AND pk = ? AND event = ? AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
             $params     = [ $this->projectId, $this->user, $username, $event ];
             $result     = $this->module->framework->query($sql, $params);
-            $logEventId = intval($result->fetch_assoc()['log_event_id']);
+            $logRow     = $result->fetch_assoc();
+            $logEventId = intval($logRow['log_event_id'] ?? 0);
             if ( $logEventId != 0 ) {
-                $this->module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $dataValues, $logEventId ]);
+                $this->module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']), $logEventId ]);
             } else {
                 \Logging::logEvent(
                     '',
@@ -424,20 +425,22 @@ class APIHandler
                 $event          = 'INSERT';
                 $origDataValues = "role = '" . $roleLabel . "'";
                 $objectType     = 'redcap_user_rights';
-                $sql            = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page = 'api/index.php' AND object_type = 'redcap_user_rights' AND pk IS NULL AND event = 'INSERT' AND data_values = ? AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
-                $params         = [ $this->projectId, $this->user, $origDataValues ];
+                // REDCap 17.5.10+ logs the new role's ID as the pk and appends a rights snapshot to the details
+                $sql            = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page = 'api/index.php' AND object_type = 'redcap_user_rights' AND (pk IS NULL OR pk = ?) AND event = 'INSERT' AND (data_values = ? OR data_values LIKE ?) AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                $params         = [ $this->projectId, $this->user, $role_id, $origDataValues, LogDataValues::escapeLike($origDataValues) . ",\nrights = %" ];
             } else {
                 $description = 'Edit role';
                 $event       = 'update';
                 $objectType  = 'redcap_user_roles';
-                $sql         = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page = 'api/index.php' AND object_type = 'redcap_user_roles' AND pk = ? AND event = 'UPDATE' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                $sql         = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page = 'api/index.php' AND object_type = 'redcap_user_roles' AND pk = ? AND event = 'UPDATE' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
                 $params      = [ $this->projectId, $this->user, $role_id ];
             }
 
             $result     = $this->module->framework->query($sql, $params);
-            $logEventId = intval($result->fetch_assoc()['log_event_id']);
+            $logRow     = $result->fetch_assoc();
+            $logEventId = intval($logRow['log_event_id'] ?? 0);
             if ( $logEventId != 0 ) {
-                $this->module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $dataValues, $logEventId ]);
+                $this->module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']), $logEventId ]);
             } else {
                 \Logging::logEvent(
                     '',
@@ -467,15 +470,16 @@ class APIHandler
             $roleLabel      = $role->getRoleName();
 
             $logTable   = $this->module->framework->getProject($this->projectId)->getLogTable();
-            $sql        = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page = 'api/index.php' AND object_type = 'redcap_user_rights' AND pk = ? AND event = 'INSERT' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+            $sql        = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page = 'api/index.php' AND object_type = 'redcap_user_rights' AND pk = ? AND event = 'INSERT' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
             $params     = [ $this->projectId, $this->user, $username ];
             $result     = $this->module->framework->query($sql, $params);
-            $logEventId = intval($result->fetch_assoc()['log_event_id']);
+            $logRow     = $result->fetch_assoc();
+            $logEventId = intval($logRow['log_event_id'] ?? 0);
 
             $dataValues = "user = '" . $username . "'\nrole = '" . $roleLabel . "'\nunique_role_name = '" . $uniqueRoleName . "'";
 
             if ( $logEventId != 0 ) {
-                $this->module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $dataValues, $logEventId ]);
+                $this->module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']), $logEventId ]);
             } else {
                 \Logging::logEvent(
                     '',

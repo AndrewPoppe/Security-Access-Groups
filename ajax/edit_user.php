@@ -45,12 +45,14 @@ if ( in_array($submitAction, [ 'add_role', 'copy_role' ], true) ) {
 
             $logTable   = $module->framework->getProject()->getLogTable();
             $projectId  = $module->framework->getProjectId();
-            $sql        = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event = 'INSERT' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
-            $params     = [ $projectId, $module->getUser()->getUsername(), $roleId ];
+            // REDCap 17.5.10+ logs a new role with its role ID as the pk instead of '0'
+            $sql        = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk IN (?, ?) AND event = 'INSERT' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+            $params     = [ $projectId, $module->getUser()->getUsername(), $roleId, $role->getRoleId() ];
             $result     = $module->query($sql, $params);
-            $logEventId = intval($result->fetch_assoc()["log_event_id"]);
+            $logRow     = $result->fetch_assoc();
+            $logEventId = intval($logRow['log_event_id'] ?? 0);
             if ( $logEventId != 0 ) {
-                $module->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $dataValues, $logEventId ]);
+                $module->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']), $logEventId ]);
             } else {
                 \Logging::logEvent(
                     '',
@@ -131,12 +133,13 @@ if ( in_array($submitAction, [ 'add_user', 'edit_user' ]) ) {
                     $dataValues     = "user = '" . $actionInfo['user'] . "'\nchanges = " . $changes;
 
                     $logTable   = $module->framework->getProject($actionInfo['project_id'])->getLogTable();
-                    $sql        = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event IN ('INSERT','UPDATE') AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                    $sql        = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event IN ('INSERT','UPDATE') AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
                     $params     = [ $actionInfo['project_id'], $module->getUser()->getUsername(), $actionInfo['user'] ];
                     $result     = $module->query($sql, $params);
-                    $logEventId = intval($result->fetch_assoc()['log_event_id']);
+                    $logRow     = $result->fetch_assoc();
+                    $logEventId = intval($logRow['log_event_id'] ?? 0);
                     if ( $logEventId != 0 ) {
-                        $module->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $dataValues, $logEventId ]);
+                        $module->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']), $logEventId ]);
                     } else {
                         \Logging::logEvent(
                             '',
@@ -221,12 +224,13 @@ if ( $submitAction === "edit_role" ) {
                     $dataValues     = "role = '" . $roleName . "'\nunique role name = '" . $role->getUniqueRoleName() . "'\nchanges = " . $changes;
 
                     $logTable   = $module->framework->getProject($actionInfo["project_id"])->getLogTable();
-                    $sql        = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event IN ('INSERT','UPDATE') AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                    $sql        = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event IN ('INSERT','UPDATE') AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
                     $params     = [ $actionInfo["project_id"], $module->getUser()->getUsername(), $actionInfo["role"] ];
                     $result     = $module->query($sql, $params);
-                    $logEventId = intval($result->fetch_assoc()["log_event_id"]);
+                    $logRow     = $result->fetch_assoc();
+                    $logEventId = intval($logRow['log_event_id'] ?? 0);
                     if ( $logEventId != 0 ) {
-                        $module->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $dataValues, $logEventId ]);
+                        $module->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']), $logEventId ]);
                     } else {
                         \Logging::logEvent(
                             '',

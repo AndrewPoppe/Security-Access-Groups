@@ -65,12 +65,13 @@ if ( $errors === false || $userExpired ) {
                 $dataValues = "user = '" . $info["username"] . "'\nrole = '" . $info["role_label"] . "'\nunique_role_name = '" . $info["unique_role_name"] . "'";
 
                 $logTable   = $module->framework->getProject($info['project_id'])->getLogTable();
-                $sql        = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event IN ('INSERT','UPDATE') AND description = 'Assign user to role' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                $sql        = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event IN ('INSERT','UPDATE') AND description = 'Assign user to role' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
                 $params     = [ $info['project_id'], $module->framework->getUser()->getUsername(), $info['username'] ];
                 $result     = $module->query($sql, $params);
-                $logEventId = intval($result->fetch_assoc()['log_event_id']);
+                $logRow     = $result->fetch_assoc();
+                $logEventId = intval($logRow['log_event_id'] ?? 0);
                 if ( $logEventId != 0 ) {
-                    $module->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $module->framework->escape($dataValues), $logEventId ]);
+                    $module->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($module->framework->escape($dataValues), $logRow['data_values']), $logEventId ]);
                 } else {
                     \Logging::logEvent(
                         '',

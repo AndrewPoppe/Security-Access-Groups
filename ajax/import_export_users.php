@@ -91,7 +91,7 @@ if ( isset($_POST['csv_content']) && $_POST['csv_content'] != '' ) {
                     $dataValues = '';
                     $pid        = $module->framework->getProjectId();
                     $logTable   = $module->framework->getProject($pid)->getLogTable();
-                    $sql        = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event IN ('INSERT','UPDATE') AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                    $sql        = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event IN ('INSERT','UPDATE') AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
                     $redcapUser = $module->getUser()->getUsername();
                     foreach ( $allCurrentRights as $username => $currentRights ) {
                         $updatedRights = $sagUser->getCurrentRights($pid) ?? [];
@@ -101,10 +101,11 @@ if ( isset($_POST['csv_content']) && $_POST['csv_content'] != '' ) {
 
                         $params     = [ $pid, $redcapUser, $username ];
                         $result     = $module->framework->query($sql, $params);
-                        $logEventId = intval($result->fetch_assoc()['log_event_id']);
+                        $logRow     = $result->fetch_assoc();
+                        $logEventId = intval($logRow['log_event_id'] ?? 0);
 
                         if ( $logEventId != 0 ) {
-                            $module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $dataValues, $logEventId ]);
+                            $module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']), $logEventId ]);
                         } else {
                             \Logging::logEvent(
                                 '',

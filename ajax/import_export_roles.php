@@ -71,14 +71,15 @@ if ( isset($_POST['csv_content']) && $_POST['csv_content'] != '' ) {
                             $roleLabel      = $role->getRoleName() ?? 'None';
                             $dataValues     = "user = '" . $username . "'\nrole = '" . $roleLabel . "'\nunique_role_name = '" . $uniqueRoleName . "'";
 
-                            $sql    = "SELECT log_event_id FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event = 'INSERT' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
+                            $sql    = "SELECT log_event_id, data_values FROM $logTable WHERE project_id = ? AND user = ? AND page in ('ExternalModules/index.php', 'external_modules/index.php') AND object_type = 'redcap_user_rights' AND pk = ? AND event = 'INSERT' AND TIMESTAMPDIFF(SECOND,ts,NOW()) <= 10 ORDER BY ts DESC";
                             $params = [ $pid, $redcapUser, $username ];
 
                             $result     = $module->framework->query($sql, $params);
-                            $logEventId = intval($result->fetch_assoc()['log_event_id']);
+                            $logRow     = $result->fetch_assoc();
+                            $logEventId = intval($logRow['log_event_id'] ?? 0);
 
                             if ( $logEventId != 0 ) {
-                                $module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ $dataValues, $logEventId ]);
+                                $module->framework->query("UPDATE $logTable SET data_values = ? WHERE log_event_id = ?", [ LogDataValues::keepRightsSnapshot($dataValues, $logRow['data_values']), $logEventId ]);
                             } else {
                                 \Logging::logEvent(
                                     '',
