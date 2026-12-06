@@ -105,8 +105,12 @@ jobs:
         working-directory: ./module_src/tests/playwright
         run: npx playwright install --with-deps chromium
 
+      # The REDCap container takes ownership of its webroot (data/redcap) on startup, so the
+      # runner needs access to that directory as well as modules to move the module in
       - name: Move module files
         run: |
+          ls -ld "$DATA" "$DATA/redcap" || sudo ls -ld "$DATA/redcap" "$DATA/redcap/modules"
+          sudo chmod a+rx "$DATA/redcap"
           sudo chmod -R 777 "$DATA/redcap/modules"
           mv ./module_src "$DATA/redcap/modules/$MODULE_DIR"
 
