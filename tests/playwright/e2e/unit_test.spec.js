@@ -7,6 +7,18 @@ const { transform } = require('stream-transform/sync');
 const { test, expect } = require('../fixtures/initModule');
 const { config } = require('../fixtures/config');
 
+// REDCap 17.6 reworded the user rights success messages, so match both the old and new wording
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const userEditedMessage = (username) => {
+    const user = escapeRegExp(username);
+    return new RegExp(`User "${user}" was successfully edited|The project rights for user "${user}" were successfully updated`, 'i');
+};
+const userAssignedToRoleMessage = (username, roleName) => {
+    const user = escapeRegExp(username);
+    const role = escapeRegExp(roleName);
+    return new RegExp(`User "${user}" (has been|was) successfully assigned to the (user )?role "${role}"`, 'i');
+};
+
 // Annotate entire file as serial.
 test.describe.configure({ mode: 'serial' });
 
@@ -140,7 +152,7 @@ test.describe('Prevent noncompliant rights from being granted', () => {
         });
         await test.step('Attempt to give compliant rights to user', async () => {
             await modulePage.grantAllRightsToUser(config.projects.UI_Project.pid, config.users.EverythingUser.username);
-            const successPopup = modulePage.page.locator('div.userSaveMsg', { hasText: `User "${config.users.EverythingUser.username}" was successfully edited` });
+            const successPopup = modulePage.page.locator('div.userSaveMsg', { hasText: userEditedMessage(config.users.EverythingUser.username) });
             await expect(successPopup).toBeVisible();
         });
         await test.step('Attempt to unexpire an expired user with noncompliant rights', async () => {
@@ -148,7 +160,7 @@ test.describe('Prevent noncompliant rights from being granted', () => {
             await expect(modulePage.page.locator(`a.userRightsExpired[userid="${config.users.NothingUser.username}"]`)).toBeVisible();
             await modulePage.page.screenshot({ path: `${outDir}/FRS-VL-SAGEM-001-17-expire_user_with_noncompliant_rights.png`, fullPage: false });
             await modulePage.grantAllRightsToUser(config.projects.UI_Project.pid, config.users.NothingUser.username);
-            const successPopup = modulePage.page.locator('div.userSaveMsg', { hasText: `User "${config.users.NothingUser.username}" was successfully edited` });
+            const successPopup = modulePage.page.locator('div.userSaveMsg', { hasText: userEditedMessage(config.users.NothingUser.username) });
             await expect(successPopup).toBeVisible();
             await modulePage.page.screenshot({ path: `${outDir}/FRS-VL-SAGEM-001-18-grant_any_rights_to_expired_user.png`, fullPage: false });
             await modulePage.unexpireUser(config.projects.UI_Project.pid, config.users.NothingUser.username);
@@ -164,7 +176,7 @@ test.describe('Prevent noncompliant rights from being granted', () => {
         await test.step('Create role with default rights and attempt to add both users to it', async () => {
             await modulePage.createRole(config.projects.UI_Project.pid, config.roles.Test.name);
             await modulePage.addUserToRole(config.projects.UI_Project.pid, config.roles.Test.name, config.users.EverythingUser.username);
-            const successPopup = modulePage.page.locator('div.userSaveMsg', { hasText: `User "${config.users.EverythingUser.username}" has been successfully ASSIGNED to the user role "${config.roles.Test.name}".` });
+            const successPopup = modulePage.page.locator('div.userSaveMsg', { hasText: userAssignedToRoleMessage(config.users.EverythingUser.username, config.roles.Test.name) });
             await expect(successPopup).toBeVisible();
             await modulePage.addUserToRole(config.projects.UI_Project.pid, config.roles.Test.name, config.users.NothingUser.username);
             const errorPopup = modulePage.page.locator('h2#swal2-title', { hasText: `You cannot assign user "${config.users.NothingUser.username}" to user role "${config.roles.Test.name}"` });
@@ -174,7 +186,7 @@ test.describe('Prevent noncompliant rights from being granted', () => {
         await test.step('Remove all rights from role and add user to it', async () => {
             await modulePage.grantNoRightsToRole(config.projects.UI_Project.pid, config.roles.Test.name);
             await modulePage.addUserToRole(config.projects.UI_Project.pid, config.roles.Test.name, config.users.NothingUser.username);
-            const successPopup = modulePage.page.locator('div.userSaveMsg', { hasText: `User "${config.users.NothingUser.username}" has been successfully ASSIGNED to the user role "${config.roles.Test.name}".` });
+            const successPopup = modulePage.page.locator('div.userSaveMsg', { hasText: userAssignedToRoleMessage(config.users.NothingUser.username, config.roles.Test.name) });
             await expect(successPopup).toBeVisible();
         });
         await test.step('Attempt to grant User Rights right to role', async () => {
